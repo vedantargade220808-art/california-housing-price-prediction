@@ -1,0 +1,30 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration and editor files
+.DS_Store
+.vscode/
+.idea/
+.env
+.env.*
+*.key
+*.pem
+
+# Downloaded data and generated models
+/data/housing.csv
+/data/.housing-*
+/model/housing.csv
+/model/housing_train.csv
+/model/housing_test.csv
+*.pkl
+*.joblib
+.*.pkl.*.tmp
+.*.joblib.*.tmp
+
+# Original decorative image, pending source/credit verification
+/web/assets/california-homes.webp
