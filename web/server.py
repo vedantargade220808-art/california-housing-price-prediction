@@ -1,4 +1,4 @@
-
+ 
 """Serve the California House Prediction web app."""
 
 import argparse
@@ -19,15 +19,22 @@ from predict_house_price import DEMO_VALUES
 from step_04_predict_price import load_model, predict_price
 
 
-# Updated for public cloud deployment
+# Public cloud hosting
 HOST = "0.0.0.0"
 
 MAX_REQUEST_BYTES = 16_384
+
+# Website files and house image
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/assets/california-homes.webp": (
+        "assets/california-homes.webp",
+        "image/webp",
+    ),
 }
+
 CONTENT_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; "
     "object-src 'none'; base-uri 'none'; form-action 'self'"
@@ -40,6 +47,7 @@ def reject_constant(value):
 
 
 class HousingHandler(BaseHTTPRequestHandler):
+
     def send_content(self, status, data, content_type, *, allow=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -47,16 +55,23 @@ class HousingHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CONTENT_POLICY)
         self.send_header("X-Content-Type-Options", "nosniff")
+
         if allow:
             self.send_header("Allow", allow)
+
         self.end_headers()
+
         if self.command != "HEAD":
             self.wfile.write(data)
 
     def send_json(self, status, data, *, allow=None):
         body = json.dumps(data, allow_nan=False).encode("utf-8")
+
         self.send_content(
-            status, body, "application/json; charset=utf-8", allow=allow
+            status,
+            body,
+            "application/json; charset=utf-8",
+            allow=allow,
         )
 
     def do_GET(self):
@@ -78,7 +93,7 @@ class HousingHandler(BaseHTTPRequestHandler):
         else:
             self.send_json(
                 HTTPStatus.NOT_FOUND,
-                {"error": "This page could not be found."}
+                {"error": "This page could not be found."},
             )
 
     do_HEAD = do_GET
@@ -92,7 +107,11 @@ class HousingHandler(BaseHTTPRequestHandler):
         except FileNotFoundError:
             data = self.server.static_assets[path]
 
-        self.send_content(HTTPStatus.OK, data, content_type)
+        self.send_content(
+            HTTPStatus.OK,
+            data,
+            content_type,
+        )
 
     def do_POST(self):
         path = self.path.partition("?")[0]
@@ -108,7 +127,7 @@ class HousingHandler(BaseHTTPRequestHandler):
         if path != "/api/predict":
             self.send_json(
                 HTTPStatus.NOT_FOUND,
-                {"error": "This page could not be found."}
+                {"error": "This page could not be found."},
             )
             return
 
@@ -128,25 +147,28 @@ class HousingHandler(BaseHTTPRequestHandler):
         if length <= 0:
             self.send_json(
                 HTTPStatus.BAD_REQUEST,
-                {"error": "A JSON request body is required."}
+                {"error": "A JSON request body is required."},
             )
             return
 
         if length > MAX_REQUEST_BYTES:
             self.send_json(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                {"error": "This request is too large."}
+                {"error": "This request is too large."},
             )
             return
 
         try:
             body = self.rfile.read(length).decode("utf-8")
-            values = json.loads(body, parse_constant=reject_constant)
+            values = json.loads(
+                body,
+                parse_constant=reject_constant,
+            )
 
         except (ValueError, RecursionError):
             self.send_json(
                 HTTPStatus.BAD_REQUEST,
-                {"error": "The request must contain valid JSON."}
+                {"error": "The request must contain valid JSON."},
             )
             return
 
@@ -160,22 +182,25 @@ class HousingHandler(BaseHTTPRequestHandler):
         self.predict_home(values)
 
     def predict_home(self, values):
+
         try:
             with self.server.prediction_lock:
                 price = predict_price(
-                    values, self.server.model_bundle
+                    values,
+                    self.server.model_bundle,
                 )
 
         except ValueError as error:
             self.send_json(
                 HTTPStatus.BAD_REQUEST,
-                {"error": str(error)}
+                {"error": str(error)},
             )
 
         except Exception:
             logging.exception(
                 "The housing model could not complete the prediction."
             )
+
             self.send_json(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 {
@@ -186,12 +211,14 @@ class HousingHandler(BaseHTTPRequestHandler):
         else:
             self.send_json(
                 HTTPStatus.OK,
-                {"price": price}
+                {"price": price},
             )
 
 
 class PredictionServer(ThreadingHTTPServer):
+
     def __init__(self, port, model_bundle):
+
         self.model_bundle = model_bundle
 
         self.static_assets = {
@@ -205,19 +232,20 @@ class PredictionServer(ThreadingHTTPServer):
 
 
 def main():
+
     parser = argparse.ArgumentParser(description=__doc__)
 
     parser.add_argument(
         "--port",
         type=int,
         default=8000,
-        help="Local port (default 8000)."
+        help="Local port (default 8000).",
     )
 
     parser.add_argument(
         "--open",
         action="store_true",
-        help="Open the app in your browser."
+        help="Open the app in your browser.",
     )
 
     args = parser.parse_args()
@@ -231,11 +259,12 @@ def main():
         predict_price(DEMO_VALUES, model_bundle)
 
         with PredictionServer(args.port, model_bundle) as server:
+
             url = f"http://{HOST}:{server.server_port}/"
 
             print(
                 f"California House Prediction is running at {url}",
-                flush=True
+                flush=True,
             )
 
             print("Press Ctrl+C to stop.", flush=True)
@@ -252,7 +281,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.exit(
             1,
-            f"Could not start California House Prediction. {error}\n"
+            f"Could not start California House Prediction. {error}\n",
         )
 
 
