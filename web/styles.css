@@ -354,14 +354,21 @@ legend {
 }
 
 .result-card {
-  align-self: start;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
   border: 1px solid #123529;
-  background: radial-gradient(ellipse at 90% 100%, #254e3e, var(--deep) 75%);
+  background: var(--deep);
   color: var(--white);
 }
 
 .result-body {
+  position: relative;
+  z-index: 1;
   padding: clamp(1.3rem, 2.4vw, 1.9rem);
+  padding-bottom: 0;
 }
 
 .result-heading {
@@ -421,6 +428,16 @@ legend {
 .result-card[data-state="loading"] .predicted-price { color: #a7cbb4; }
 .result-card[data-state="error"] .result-status { color: #ffddce; }
 
+.result-photo {
+  flex: 1 1 auto;
+  min-height: 10.5rem;
+  margin-top: 0.6rem;
+  background:
+    linear-gradient(180deg, var(--deep) 0%, rgba(21, 58, 45, 0.3) 27%, rgba(13, 39, 32, 0.18) 100%),
+    url("/assets/california-homes.webp") center 56% / cover no-repeat,
+    radial-gradient(ellipse at 90% 90%, #4f755a 0%, #254e3e 66%, #153a2d 100%);
+}
+
 .model-notes {
   display: flex;
   align-items: center;
@@ -444,6 +461,13 @@ legend {
   font-size: 0.875rem;
 }
 
+.model-notes dl {
+  display: flex;
+  justify-content: space-between;
+  column-gap: clamp(1rem, 3vw, 2.9rem);
+  row-gap: 0.8rem;
+}
+
 .model-notes dt {
   color: var(--muted);
   font-size: 0.82rem;
@@ -458,9 +482,15 @@ legend {
   line-height: 1.25;
 }
 
+.model-notes dd span {
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+
 @media (max-width: 57rem) {
   .site-shell { width: min(100% - 2.5rem, 76rem); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
+  .result-card { min-height: 22rem; }
 }
 
 @media (max-width: 36rem) {
