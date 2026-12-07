@@ -1,3 +1,4 @@
+
 """Serve the California House Prediction web app."""
 
 import argparse
@@ -14,12 +15,13 @@ WEB_DIR = Path(__file__).resolve().parent
 MODEL_DIR = WEB_DIR.parent / "model"
 sys.path.insert(0, str(MODEL_DIR))
 
-# Use the same model and example as the existing command-line predictor.
 from predict_house_price import DEMO_VALUES
 from step_04_predict_price import load_model, predict_price
 
 
-HOST = "127.0.0.1"
+# Updated for public cloud deployment
+HOST = "0.0.0.0"
+
 MAX_REQUEST_BYTES = 16_384
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -53,36 +55,48 @@ class HousingHandler(BaseHTTPRequestHandler):
 
     def send_json(self, status, data, *, allow=None):
         body = json.dumps(data, allow_nan=False).encode("utf-8")
-        self.send_content(status, body, "application/json; charset=utf-8", allow=allow)
+        self.send_content(
+            status, body, "application/json; charset=utf-8", allow=allow
+        )
 
     def do_GET(self):
         path = self.path.partition("?")[0]
+
         if path == "/api/demo":
             self.send_json(HTTPStatus.OK, DEMO_VALUES)
+
         elif path == "/api/predict":
             self.send_json(
                 HTTPStatus.METHOD_NOT_ALLOWED,
                 {"error": "Send a POST request to make a prediction."},
                 allow="POST",
             )
+
         elif path in STATIC_FILES:
             self.serve_static(path)
+
         else:
-            self.send_json(HTTPStatus.NOT_FOUND, {"error": "This page could not be found."})
+            self.send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "This page could not be found."}
+            )
 
     do_HEAD = do_GET
 
     def serve_static(self, path):
         filename, content_type = STATIC_FILES[path]
+
         try:
             data = (WEB_DIR / filename).read_bytes()
+
         except FileNotFoundError:
-            # Keep serving the app if its parent folder was renamed after startup.
             data = self.server.static_assets[path]
+
         self.send_content(HTTPStatus.OK, data, content_type)
 
     def do_POST(self):
         path = self.path.partition("?")[0]
+
         if path in STATIC_FILES or path == "/api/demo":
             self.send_json(
                 HTTPStatus.METHOD_NOT_ALLOWED,
@@ -90,8 +104,12 @@ class HousingHandler(BaseHTTPRequestHandler):
                 allow="GET, HEAD",
             )
             return
+
         if path != "/api/predict":
-            self.send_json(HTTPStatus.NOT_FOUND, {"error": "This page could not be found."})
+            self.send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error": "This page could not be found."}
+            )
             return
 
         if self.headers.get_content_type() != "application/json":
@@ -103,21 +121,35 @@ class HousingHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", "0"))
+
         except ValueError:
             length = 0
+
         if length <= 0:
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "A JSON request body is required."})
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "A JSON request body is required."}
+            )
             return
+
         if length > MAX_REQUEST_BYTES:
-            self.send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "This request is too large."})
+            self.send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"error": "This request is too large."}
+            )
             return
 
         try:
             body = self.rfile.read(length).decode("utf-8")
             values = json.loads(body, parse_constant=reject_constant)
+
         except (ValueError, RecursionError):
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "The request must contain valid JSON."})
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "The request must contain valid JSON."}
+            )
             return
+
         if not isinstance(values, dict):
             self.send_json(
                 HTTPStatus.BAD_REQUEST,
@@ -130,55 +162,98 @@ class HousingHandler(BaseHTTPRequestHandler):
     def predict_home(self, values):
         try:
             with self.server.prediction_lock:
-                price = predict_price(values, self.server.model_bundle)
+                price = predict_price(
+                    values, self.server.model_bundle
+                )
+
         except ValueError as error:
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": str(error)}
+            )
+
         except Exception:
-            logging.exception("The housing model could not complete the prediction.")
+            logging.exception(
+                "The housing model could not complete the prediction."
+            )
             self.send_json(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
-                {"error": "The model could not complete the prediction. Please try again."},
+                {
+                    "error": "The model could not complete the prediction. Please try again."
+                },
             )
+
         else:
-            self.send_json(HTTPStatus.OK, {"price": price})
+            self.send_json(
+                HTTPStatus.OK,
+                {"price": price}
+            )
 
 
 class PredictionServer(ThreadingHTTPServer):
     def __init__(self, port, model_bundle):
         self.model_bundle = model_bundle
+
         self.static_assets = {
             path: (WEB_DIR / filename).read_bytes()
             for path, (filename, _) in STATIC_FILES.items()
         }
-        # Model inference temporarily changes process-wide numerical thread limits.
+
         self.prediction_lock = Lock()
+
         super().__init__((HOST, port), HousingHandler)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8000, help="Local port (default 8000).")
-    parser.add_argument("--open", action="store_true", help="Open the app in your browser.")
+
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Local port (default 8000)."
+    )
+
+    parser.add_argument(
+        "--open",
+        action="store_true",
+        help="Open the app in your browser."
+    )
+
     args = parser.parse_args()
+
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
 
     try:
         model_bundle = load_model()
-        # Exercise the inference path while the project can still be found at its startup location.
+
         predict_price(DEMO_VALUES, model_bundle)
+
         with PredictionServer(args.port, model_bundle) as server:
             url = f"http://{HOST}:{server.server_port}/"
-            print(f"California House Prediction is running at {url}", flush=True)
+
+            print(
+                f"California House Prediction is running at {url}",
+                flush=True
+            )
+
             print("Press Ctrl+C to stop.", flush=True)
+
             if args.open:
                 webbrowser.open(url)
+
             try:
                 server.serve_forever()
+
             except KeyboardInterrupt:
                 print("\nStopped California House Prediction.")
+
     except (OSError, ValueError) as error:
-        parser.exit(1, f"Could not start California House Prediction. {error}\n")
+        parser.exit(
+            1,
+            f"Could not start California House Prediction. {error}\n"
+        )
 
 
 if __name__ == "__main__":
